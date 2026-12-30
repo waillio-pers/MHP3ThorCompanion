@@ -53,6 +53,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,10 @@ import com.waillio.mhp3rdcompanion.data.charmSearchPageCount
 import com.waillio.mhp3rdcompanion.data.charmSearchPreview
 import com.waillio.mhp3rdcompanion.data.charmSlotNotation
 import com.waillio.mhp3rdcompanion.data.charmSlotFilterChoices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 private enum class CharmTablesPage { SEARCH, IDENTIFY }
 
@@ -166,7 +171,18 @@ internal fun CharmTablesScreen(
             talismanClass = talismanClass
         )
     }
-    val searchResults = remember(index, criteria, currentTable) { index.search(criteria, currentTable) }
+    val searchState = remember(index, criteria, currentTable) {
+        mutableStateOf<List<CharmResultGroup>?>(if (criteria.hasFilters) null else emptyList())
+    }
+    LaunchedEffect(index, criteria, currentTable) {
+        if (criteria.hasFilters) {
+            searchState.value = withContext(Dispatchers.Default) {
+                val searchContext = currentCoroutineContext()
+                index.search(criteria, currentTable) { searchContext.ensureActive() }
+            }
+        }
+    }
+    val searchResults = searchState.value.orEmpty()
     val identifyObservations = identifyWorkingState.observations
     val identifyResult = remember(index, identifyObservations) { index.identify(identifyObservations) }
     val listState = rememberLazyListState()
@@ -201,18 +217,12 @@ internal fun CharmTablesScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(CharmTablesPage.SEARCH to "Search", CharmTablesPage.IDENTIFY to "Identify").forEach { (which, label) ->
                     val selected = selectedPage == which
-                    FilterChip(
+                    AppFilterChip(
                         selected = selected,
                         onClick = { page = which.name },
-                        label = { Text(label) },
-                        shape = AppDimens.ButtonShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AppColors.Plum,
-                            selectedLabelColor = AppColors.Parchment,
-                            containerColor = AppColors.NightRaised,
-                            labelColor = AppColors.Parchment
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = AppColors.ParchmentDeep.copy(alpha = .65f), selectedBorderColor = AppColors.Gold),
+                        text = label,
+                        selectedColor = AppColors.Plum,
+                        selectedContentColor = AppColors.Parchment,
                         modifier = Modifier.weight(1f).testTag(if (which == CharmTablesPage.SEARCH) "charm-page-search" else "charm-page-identify")
                     )
                 }
@@ -272,6 +282,7 @@ internal fun CharmTablesScreen(
                 when {
                     !criteria.hasFilters -> EmptyInfoCard("Choose a skill or another filter", "Find exact Timeworn outcomes across Tables 1–12.", "charm-search-start")
                     tableMode == CharmTableMode.CURRENT && currentTable == null -> EmptyInfoCard("Current Table is unknown", "Choose a specific table or set your Current Table first.", "charm-search-current-unknown")
+                    searchState.value == null -> Text("Searching…", color = AppColors.Gold, style = AppType.Metadata, modifier = Modifier.testTag("charm-search-loading"))
                     searchResults.isEmpty() -> EmptyInfoCard("No matching charms", "No charms match the current filters.", "charm-search-empty")
                     else -> Text(
                         if (searchResults.size > CHARM_SEARCH_PREVIEW_LIMIT) "${searchResults.size} results · showing first $CHARM_SEARCH_PREVIEW_LIMIT" else "${searchResults.size} results",
@@ -287,6 +298,7 @@ internal fun CharmTablesScreen(
                     OutlinedButton(
                         onClick = { resultPage = 0; showAllResults = true },
                         modifier = Modifier.fillMaxWidth().testTag("charm-view-all"),
+                        shape = AppDimens.ButtonShape,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Parchment),
                         border = BorderStroke(1.dp, AppColors.Gold)
                     ) { Text("View all ${searchResults.size} results") }
@@ -344,7 +356,7 @@ private fun CompactCurrentTable(currentTable: Int?, onSaveCurrentTable: (Int?) -
             Text("Current Table:", color = AppColors.Parchment, style = AppType.Metadata, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(currentTable?.let { "T$it" } ?: "Unknown", color = AppColors.Gold, style = AppType.ButtonLabel, modifier = Modifier.testTag("current-charm-table-value"), maxLines = 1)
             Box {
-                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 32.dp).testTag("current-charm-table-change"), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Parchment), border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 32.dp).testTag("current-charm-table-change"), shape = AppDimens.ButtonShape, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Parchment), border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
                     Text("Change", style = AppType.Metadata)
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -433,7 +445,7 @@ private fun CharmSearchSkillLine(
 private fun OperatorMenu(operator: CharmPointOperator, onOperator: (CharmPointOperator) -> Unit, tag: String, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(tag), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, AppColors.ParchmentDeep), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).testTag(tag), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, PaperControls.outline), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
             Text(operator.symbol, style = AppType.CardTitle)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -444,12 +456,14 @@ private fun OperatorMenu(operator: CharmPointOperator, onOperator: (CharmPointOp
     }
 }
 
+private val CharmSelectorPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
 @Composable
 private fun CharmSlotSelector(slots: Int?, exact: Boolean, tag: String, onSelect: (Int?, Boolean) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     val selected = charmSlotFilterChoices.firstOrNull { it.slots == slots && (it.mode == CharmSlotMode.EXACT) == exact }?.label ?: "Any"
     Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(tag), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).testTag(tag), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, PaperControls.outline), contentPadding = CharmSelectorPadding) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                 Text("Slots", color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata, maxLines = 1)
                 Text(selected, color = AppColors.Ink, style = AppType.Body, maxLines = 1)
@@ -483,7 +497,7 @@ private fun CharmClassSelector(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(tag), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, if (isError) AppColors.Crimson else AppColors.ParchmentDeep)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).testTag(tag), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, if (isError) AppColors.Crimson else PaperControls.outline), contentPadding = CharmSelectorPadding) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                 Text(title, color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -544,16 +558,14 @@ private fun TableFilterControl(tableMode: CharmTableMode, explicitTable: Int, cu
             OutlinedButton(
                 onClick = { onSelect(CharmTableMode.CURRENT, currentTable) },
                 enabled = currentTable != null,
-                modifier = Modifier.heightIn(min = 46.dp).testTag("charm-use-current-table"),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = AppColors.Ink,
-                    disabledContentColor = AppColors.Ink.copy(alpha = .68f)
-                ),
+                modifier = Modifier.heightIn(min = AppDimens.ControlMinHeight).testTag("charm-use-current-table"),
+                shape = AppDimens.ButtonShape,
+                colors = PaperControls.selectorColors(),
                 border = BorderStroke(1.dp, AppColors.Plum)
             ) { Text("Use current\ntable", style = AppType.Metadata, maxLines = 2) }
         }
         if (currentTable == null) {
-            Text("Set a Current Table first.", modifier = Modifier.padding(start = 3.dp, top = 2.dp).testTag("charm-use-current-table-hint"), color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata)
+            Text("Set a Current Table first.", modifier = Modifier.padding(start = 12.dp, top = 2.dp).testTag("charm-use-current-table-hint"), color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata)
         }
     }
 }
@@ -572,12 +584,12 @@ private fun SavedSearchesPanel(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = { if (savedSearches.isNotEmpty()) expanded = !expanded }, enabled = savedSearches.isNotEmpty(), modifier = Modifier.weight(1f).heightIn(min = 38.dp).testTag("charm-saved-searches-toggle"), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink, disabledContentColor = AppColors.Ink.copy(alpha = .7f)), border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
+        OutlinedButton(onClick = { if (savedSearches.isNotEmpty()) expanded = !expanded }, enabled = savedSearches.isNotEmpty(), modifier = Modifier.weight(1f).heightIn(min = 38.dp).testTag("charm-saved-searches-toggle"), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, PaperControls.outline), contentPadding = CharmSelectorPadding) {
             Text("Saved searches (${savedSearches.size})", style = AppType.Metadata, maxLines = 1)
             Spacer(Modifier.weight(1f))
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse saved searches" else "Expand saved searches", tint = AppColors.Crimson, modifier = Modifier.size(18.dp))
         }
-        OutlinedButton(onClick = { focusManager.clearFocus(force = true); keyboardController?.hide(); name = defaultCharmSearchName(criteria, skillsById); nameState.replaceTextAndPlaceCursorAtEnd(name); editingName = false; showSave = true }, modifier = Modifier.heightIn(min = 38.dp).testTag("charm-save-search"), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, AppColors.Plum)) {
+        OutlinedButton(onClick = { focusManager.clearFocus(force = true); keyboardController?.hide(); name = defaultCharmSearchName(criteria, skillsById); nameState.replaceTextAndPlaceCursorAtEnd(name); editingName = false; showSave = true }, modifier = Modifier.heightIn(min = 38.dp).testTag("charm-save-search"), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, AppColors.Plum)) {
             Text("Save search", style = AppType.Metadata)
         }
     }
@@ -603,7 +615,7 @@ private fun SavedSearchesPanel(
     }
     if (showSave) {
         TrackedDialog(onDismissRequest = { showSave = false }) {
-            Surface(Modifier.fillMaxWidth(.9f).widthIn(max = 430.dp).testTag("charm-save-search-dialog"), color = AppColors.Parchment, shape = AppDimens.CardShape, border = BorderStroke(1.dp, AppColors.Plum)) {
+            ParchmentSurface(Modifier.fillMaxWidth(.9f).widthIn(max = 430.dp).testTag("charm-save-search-dialog"), border = BorderStroke(1.dp, AppColors.Plum)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Save search", color = AppColors.Ink, style = AppType.SectionTitle)
                     if (editingName) {
@@ -611,7 +623,7 @@ private fun SavedSearchesPanel(
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(name, modifier = Modifier.weight(1f).testTag("charm-save-search-name"), color = AppColors.Ink, style = AppType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            OutlinedButton(onClick = { editingName = true }, modifier = Modifier.testTag("charm-save-search-edit-name"), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, AppColors.ParchmentDeep)) { Text("Edit") }
+                            OutlinedButton(onClick = { editingName = true }, modifier = Modifier.testTag("charm-save-search-edit-name"), colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, PaperControls.outline)) { Text("Edit") }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -650,7 +662,7 @@ private fun CharmResultRow(group: CharmResultGroup, index: CharmTableIndex, skil
     val rarity = index.classAt(signature.classIndex)
     val skill1 = index.skillTreeId(signature.skill1Index)?.let { skillsById[it]?.displayName ?: it } ?: "Unknown"
     val skill2 = index.skillTreeId(signature.skill2Index)?.let { skillsById[it]?.displayName ?: it }
-    Surface(Modifier.fillMaxWidth().testTag("$tagPrefix-${signature.toStableKey()}"), color = AppColors.Parchment, shape = AppDimens.ButtonShape, border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
+    ParchmentSurface(Modifier.fillMaxWidth().testTag("$tagPrefix-${signature.toStableKey()}"), shape = AppDimens.ButtonShape, border = BorderStroke(1.dp, AppColors.ParchmentDeep)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 540.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -712,7 +724,7 @@ private fun AllCharmResultsDialog(
 private fun CharmHelpDialog(onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
     TrackedDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(.94f).widthIn(max = 760.dp).testTag("charm-help-dialog"), color = AppColors.Parchment, shape = AppDimens.CardShape, border = BorderStroke(1.dp, AppColors.Plum)) {
+        ParchmentSurface(Modifier.fillMaxWidth(.94f).widthIn(max = 760.dp).testTag("charm-help-dialog"), border = BorderStroke(1.dp, AppColors.Plum)) {
             Column(Modifier.padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Charm Tables", color = AppColors.Ink, style = AppType.SectionTitle)
                 Text("WHAT ARE CHARM TABLES?", color = AppColors.Crimson, style = AppType.Metadata, fontWeight = FontWeight.Bold)
@@ -906,7 +918,7 @@ private fun IdentifySlotsSelector(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp).testTag(tag), colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink), border = BorderStroke(1.dp, if (isError) AppColors.Crimson else AppColors.ParchmentDeep)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).testTag(tag), shape = AppDimens.ButtonShape, colors = PaperControls.selectorColors(), border = BorderStroke(1.dp, if (isError) AppColors.Crimson else PaperControls.outline), contentPadding = CharmSelectorPadding) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                 Text("Slots", color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata)
                 Text(slots?.let(::charmSlotNotation) ?: "Select", color = AppColors.Ink, style = AppType.Body)
@@ -1001,12 +1013,12 @@ private fun CharmSkillPicker(
 ) {
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     Surface(
-        modifier = modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open = true }.testTag(tag),
+        modifier = modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).clickable { open = true }.testTag(tag),
         color = AppColors.Parchment.copy(alpha = .45f),
         shape = AppDimens.ButtonShape,
-        border = BorderStroke(1.dp, if (isError) AppColors.Crimson else AppColors.ParchmentDeep)
+        border = BorderStroke(1.dp, if (isError) AppColors.Crimson else PaperControls.outline)
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(CharmSelectorPadding), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata)
                 Text(selectedName ?: if (allowNone) "None / Any" else "Any", color = AppColors.Ink, style = AppType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1023,7 +1035,7 @@ private fun CharmSkillPicker(
         val queryText = queryState.text.toString()
         val matches = remember(skillTrees, allowedSkillIds, queryText) { filterCharmSkills(skillTrees, queryText, allowedSkillIds) }
         TrackedDialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(color = AppColors.Parchment, shape = AppDimens.CardShape, border = BorderStroke(1.dp, AppColors.Gold), modifier = Modifier.fillMaxWidth(.94f).fillMaxHeight(.82f).widthIn(max = 560.dp)) {
+            ParchmentSurface(border = BorderStroke(1.dp, AppColors.Gold), modifier = Modifier.fillMaxWidth(.94f).fillMaxHeight(.82f).widthIn(max = 560.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, color = AppColors.Ink, style = AppType.SectionTitle, modifier = Modifier.weight(1f))
@@ -1071,9 +1083,11 @@ private fun ChoiceMenu(
     Box(modifier) {
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().testTag("choice-menu-$label"),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Ink),
-            border = BorderStroke(1.dp, AppColors.ParchmentDeep)
+            modifier = Modifier.fillMaxWidth().heightIn(min = AppDimens.ControlMinHeight).testTag("choice-menu-$label"),
+            shape = AppDimens.ButtonShape,
+            colors = PaperControls.selectorColors(),
+            contentPadding = CharmSelectorPadding,
+            border = BorderStroke(1.dp, PaperControls.outline)
         ) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                 Text(label, color = AppColors.Ink.copy(alpha = .72f), style = AppType.Metadata, maxLines = 1)

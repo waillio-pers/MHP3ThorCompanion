@@ -325,11 +325,9 @@ private fun WeaponTypeChooser(repository: WeaponRepository, onType: (String) -> 
         ) {
             items(chooserTypes.size) { index ->
                 val (type, catalog) = chooserTypes[index]
-                Surface(
+                ParchmentSurface(
                     onClick = { onType(type) },
                     modifier = Modifier.fillMaxWidth().height(62.dp).testTag("weapon-type-${type.lowercase().replace('_', '-') }"),
-                    color = AppColors.Parchment,
-                    shape = AppDimens.CardShape,
                     border = BorderStroke(AppDimens.CardBorder, AppColors.ParchmentDeep)
                 ) {
                     Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -921,7 +919,7 @@ private fun <T : Any> WeaponFilterSelector(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier.heightIn(max = 300.dp).background(AppColors.Parchment)
+                modifier = Modifier.heightIn(max = 300.dp).background(AppColors.Parchment).gamePanel(GamePanel.Paper)
             ) {
                 choices.forEach { choice ->
                     DropdownMenuItem(
@@ -982,9 +980,9 @@ private fun WeaponRow(
     val compactRow = weaponRowsStacked(LocalAppWindowLayout.current.widthDp)
     Box(modifier.fillMaxWidth()) {
         val indentation = if (compactRow) (depth * 8).coerceAtMost(72).dp else (depth * 20).coerceAtMost(112).dp
-        Surface(
+        ParchmentSurface(
             modifier = Modifier.fillMaxWidth().height(if (compactRow) 64.dp else 50.dp).clickable(onClick = onClick),
-            color = AppColors.Parchment.copy(alpha = .96f),
+            alpha = .96f,
             shape = RoundedCornerShape(4.dp),
             border = BorderStroke(1.dp, AppColors.ParchmentDeep.copy(alpha = .7f))
         ) {
@@ -1222,7 +1220,7 @@ internal fun WeaponDetailOverlay(
         Column(
             Modifier.fillMaxWidth(.94f).fillMaxHeight(.98f)
                 .clip(AppDimens.CardShape)
-                .background(AppColors.Parchment)
+                .background(AppColors.Parchment).gamePanel(GamePanel.Paper)
                 .border(1.dp, AppColors.ParchmentDeep, AppDimens.CardShape)
                 .verticalScroll(detailScrollState)
                 .padding(15.dp)

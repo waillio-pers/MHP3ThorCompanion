@@ -61,6 +61,24 @@ internal object AppColors {
     val Plum = Color(0xFF40283E)
 }
 
+// Foreground roles for light paper only. Gold remains the accent on dark bars.
+internal object PaperControls {
+    val outline = Color(0xFF786042)
+    val mutedInk = Color(0xFF584B3D)
+    val positive = Color(0xFF365620)
+
+    @Composable
+    fun selectorColors() = ButtonDefaults.outlinedButtonColors(
+        containerColor = Color.White.copy(alpha = .22f),
+        contentColor = AppColors.Ink,
+        disabledContainerColor = Color(0x145B4932),
+        disabledContentColor = mutedInk
+    )
+
+    @Composable
+    fun actionColors() = ButtonDefaults.textButtonColors(contentColor = AppColors.Crimson)
+}
+
 internal object AppType {
     private val base = TextStyle(
         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -84,6 +102,49 @@ internal object AppDimens {
     val CardBorder = 1.dp
     val SectionHeaderHeight = 36.dp
     val EntitySize = 52.dp
+    val FilterHeight = 36.dp
+    val CompactRowGap = 7.dp
+    val ControlMinHeight = 46.dp
+}
+
+/** Standard dark-background filter or section tab. */
+@Composable
+internal fun AppFilterChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedColor: Color = AppColors.Crimson,
+    selectedContentColor: Color = Color(0xFFFFE8B0),
+    labelStyle: TextStyle = AppType.ButtonLabel,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null
+) {
+    val game = LocalGameUi.current
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.height(AppDimens.FilterHeight),
+        label = { Text(text, style = labelStyle, maxLines = 1, softWrap = false) },
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        shape = AppDimens.ButtonShape,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = if (game) LocalGamePalette.current.selection else selectedColor,
+            selectedLabelColor = selectedContentColor,
+            selectedLeadingIconColor = selectedContentColor,
+            selectedTrailingIconColor = selectedContentColor,
+            containerColor = if (game) LocalGamePalette.current.bar else AppColors.NightRaised,
+            labelColor = AppColors.Parchment,
+            iconColor = AppColors.Gold
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = AppColors.ParchmentDeep.copy(alpha = .65f),
+            selectedBorderColor = AppColors.Gold
+        )
+    )
 }
 
 @Composable
@@ -165,6 +226,7 @@ internal fun SectionCard(
         modifier
             .clip(AppDimens.CardShape)
             .background(AppColors.Parchment)
+            .gamePanel(GamePanel.Paper)
             .border(AppDimens.CardBorder, AppColors.ParchmentDeep, AppDimens.CardShape)
     ) {
         Box(
@@ -172,7 +234,8 @@ internal fun SectionCard(
                 .fillMaxWidth()
                 .height(headerHeight)
                 .background(accent)
-                .padding(horizontal = 12.dp),
+                .gamePanel(GamePanel.Banner)
+                .padding(horizontal = if (LocalGameUi.current) 18.dp else 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Text(title, color = Color(0xFFFFE8B0), style = AppType.SectionTitle, maxLines = 1)
@@ -354,13 +417,23 @@ internal fun PrimaryActionButton(
 @Composable
 internal fun ParchmentSurface(
     modifier: Modifier = Modifier,
+    shape: Shape = AppDimens.CardShape,
+    border: BorderStroke? = BorderStroke(AppDimens.CardBorder, AppColors.ParchmentDeep),
+    alpha: Float = 1f,
+    contentColor: Color = contentColorFor(AppColors.Parchment),
+    tonalElevation: androidx.compose.ui.unit.Dp = 0.dp,
+    shadowElevation: androidx.compose.ui.unit.Dp = 0.dp,
+    onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = modifier,
-        color = AppColors.Parchment,
-        shape = AppDimens.CardShape,
-        border = BorderStroke(AppDimens.CardBorder, AppColors.ParchmentDeep),
-        content = content
-    )
+    val panel = modifier.gamePanel(GamePanel.Paper, shape)
+    val fill = if (LocalGameUi.current) Color.Transparent else AppColors.Parchment.copy(alpha = alpha)
+    val elevation = if (LocalGameUi.current) 0.dp else shadowElevation
+    if (onClick == null) {
+        Surface(panel, shape, fill, contentColor, tonalElevation, elevation, border, content)
+    } else {
+        Surface(onClick = onClick, modifier = panel, shape = shape, color = fill,
+            contentColor = contentColor, tonalElevation = tonalElevation, shadowElevation = elevation,
+            border = border, content = content)
+    }
 }

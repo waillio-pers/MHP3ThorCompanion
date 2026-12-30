@@ -22,6 +22,62 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FieldGuideSwipeSettingsUiTest : MainActivityUiTestBase() {
+    @Test
+    fun gamePaletteDefaultsToWoodAndRemembersChoice() {
+        val prefs = rule.activity.getSharedPreferences(UI_SETTINGS_PREFS, Context.MODE_PRIVATE)
+        val previous = prefs.all[GAME_UI_KEY] as? Boolean
+        val saved = prefs.getString(GAME_PALETTE_KEY, null)
+        try {
+            prefs.edit().putBoolean(GAME_UI_KEY, false).remove(GAME_PALETTE_KEY).commit()
+            rule.runOnUiThread { rule.activity.recreate() }
+            rule.waitForIdle()
+            rule.onNodeWithTag("settings-button").performClick()
+            rule.onNodeWithTag("game-palette").assertDoesNotExist()
+            rule.onNodeWithTag("game-ui-toggle").performClick()
+            rule.onNodeWithText("Palette: Yukumo Wood").assertIsDisplayed()
+            rule.onNodeWithTag("game-palette").performClick()
+            GamePalette.entries.forEach { rule.onNodeWithText(it.label).assertExists() }
+            rule.onNodeWithTag("palette-RED_LACQUER").performClick()
+            rule.onNodeWithTag("game-ui-toggle").performClick()
+            rule.onNodeWithTag("game-palette").assertDoesNotExist()
+            rule.onNodeWithTag("game-ui-toggle").performClick()
+            rule.onNodeWithTag("settings-close").performClick()
+            rule.runOnUiThread { rule.activity.recreate() }
+            rule.waitForIdle()
+            rule.onNodeWithTag("settings-button").performClick()
+            rule.onNodeWithText("Palette: Red Lacquer").assertIsDisplayed()
+        } finally {
+            val editor = prefs.edit().putString(GAME_PALETTE_KEY, saved)
+            if (previous == null) editor.remove(GAME_UI_KEY) else editor.putBoolean(GAME_UI_KEY, previous)
+            editor.commit()
+        }
+    }
+
+    @Test
+    fun gameThemeCanBeEnabledRestoredAndDisabled() {
+        val prefs = rule.activity.getSharedPreferences(UI_SETTINGS_PREFS, Context.MODE_PRIVATE)
+        val previous = prefs.all[GAME_UI_KEY] as? Boolean
+        try {
+            prefs.edit().remove(GAME_UI_KEY).commit()
+            rule.runOnUiThread { rule.activity.recreate() }
+            rule.waitForIdle()
+            rule.onNodeWithTag("settings-button").performClick()
+            rule.onNodeWithTag("game-ui-toggle").assertIsOff().performClick()
+            rule.onNodeWithTag("game-ui-toggle").assertIsOn()
+            assertTrue(prefs.getBoolean(GAME_UI_KEY, false))
+            rule.onNodeWithTag("settings-close").performClick()
+            rule.runOnUiThread { rule.activity.recreate() }
+            rule.waitForIdle()
+            rule.onNodeWithTag("settings-button").performClick()
+            rule.onNodeWithTag("game-ui-toggle").assertIsOn().performClick()
+            rule.onNodeWithTag("game-ui-toggle").assertIsOff()
+            assertTrue(!prefs.getBoolean(GAME_UI_KEY, true))
+        } finally {
+            val editor = prefs.edit()
+            if (previous == null) editor.remove(GAME_UI_KEY) else editor.putBoolean(GAME_UI_KEY, previous)
+            editor.commit()
+        }
+    }
 
     @Test
     fun settingDefaultsOffTakesEffectImmediatelyPersistsAndSurvivesRecreation() {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +22,35 @@ import com.waillio.mhp3rdcompanion.BuildConfig
 
 private val Context.dataStore by preferencesDataStore("companion_preferences")
 private val fixtureJson = Json { ignoreUnknownKeys = true }
+
+internal fun MutablePreferences.preserveMalformedValue(
+    key: Preferences.Key<String>,
+    backupId: () -> String = { UUID.randomUUID().toString() }
+) {
+    val raw = this[key] ?: return
+    var backupKey: Preferences.Key<String>
+    do {
+        backupKey = stringPreferencesKey("${key.name}_malformed_backup_${backupId()}")
+    } while (this[backupKey] != null)
+    this[backupKey] = raw
+}
+
+/** Keep the exact unreadable value before replacing it, in the same DataStore transaction. */
+internal fun <T> MutablePreferences.preserveMalformedList(
+    key: Preferences.Key<String>,
+    decode: (String?) -> PreferenceDecodeResult<List<T>>,
+    backupId: () -> String = { UUID.randomUUID().toString() }
+): List<T> {
+    val raw = this[key]
+    return when (val result = decode(raw)) {
+        is PreferenceDecodeResult.Valid -> result.value
+        PreferenceDecodeResult.Absent -> emptyList()
+        is PreferenceDecodeResult.Malformed -> {
+            preserveMalformedValue(key, backupId)
+            emptyList()
+        }
+    }
+}
 
 class CompanionRepository(private val context: Context) {
     private val cacheLock = Any()
@@ -176,6 +207,10 @@ class CompanionRepository(private val context: Context) {
     suspend fun saveCurrentCharmTable(table: Int?) {
         require(table == null || table in 1..12) { "Current charm table must be Unknown or 1–12" }
         context.dataStore.edit { preferences ->
+            val raw = preferences[currentCharmTableKey]
+            if (raw != null && raw.toIntOrNull()?.let { it in 1..12 } != true) {
+                preferences.preserveMalformedValue(currentCharmTableKey)
+            }
             if (table == null) preferences.remove(currentCharmTableKey)
             else preferences[currentCharmTableKey] = table.toString()
         }
@@ -184,7 +219,7 @@ class CompanionRepository(private val context: Context) {
     /** Atomic read-modify-write: independent UI snapshots can never drop a favorite action. */
     internal suspend fun toggleFavorite(type: ReferenceEntityType, id: String, atMillis: Long) {
         context.dataStore.edit { preferences ->
-            val entries = ReferenceEntryCodec.decodeFavoritesResult(preferences[favoritesKey]).listOrEmpty()
+            val entries = preferences.preserveMalformedList(favoritesKey, ReferenceEntryCodec::decodeFavoritesResult)
             preferences[favoritesKey] = ReferenceEntryCodec.encodeFavorites(
                 ReferenceHistoryLogic.toggleFavorite(entries, type, id, atMillis)
             )
@@ -194,7 +229,7 @@ class CompanionRepository(private val context: Context) {
     /** Atomic read-modify-write preserves rapid opens and moves duplicates to the front. */
     internal suspend fun recordOpened(type: ReferenceEntityType, id: String, atMillis: Long) {
         context.dataStore.edit { preferences ->
-            val entries = ReferenceEntryCodec.decodeRecentResult(preferences[recentKey]).listOrEmpty()
+            val entries = preferences.preserveMalformedList(recentKey, ReferenceEntryCodec::decodeRecentResult)
             preferences[recentKey] = ReferenceEntryCodec.encodeRecent(
                 ReferenceHistoryLogic.recordRecent(entries, type, id, atMillis)
             )
@@ -203,7 +238,9 @@ class CompanionRepository(private val context: Context) {
 
     internal suspend fun saveCharmSearch(name: String, criteria: CharmSearchCriteria) {
         context.dataStore.edit { preferences ->
-            val existing = ReferenceEntryCodec.decodeListResult<CharmSavedSearch>(preferences[charmSavedSearchesKey], fixtureJson).listOrEmpty()
+            val existing = preferences.preserveMalformedList(charmSavedSearchesKey, decode = {
+                ReferenceEntryCodec.decodeListResult<CharmSavedSearch>(it, fixtureJson)
+            })
             val updated = addCharmSavedSearch(existing, name, criteria, UUID.randomUUID().toString())
             preferences[charmSavedSearchesKey] = fixtureJson.encodeToString(updated)
         }
@@ -211,7 +248,9 @@ class CompanionRepository(private val context: Context) {
 
     internal suspend fun deleteCharmSearch(id: String) {
         context.dataStore.edit { preferences ->
-            val existing = ReferenceEntryCodec.decodeListResult<CharmSavedSearch>(preferences[charmSavedSearchesKey], fixtureJson).listOrEmpty()
+            val existing = preferences.preserveMalformedList(charmSavedSearchesKey, decode = {
+                ReferenceEntryCodec.decodeListResult<CharmSavedSearch>(it, fixtureJson)
+            })
             preferences[charmSavedSearchesKey] = fixtureJson.encodeToString(deleteCharmSavedSearch(existing, id))
         }
     }

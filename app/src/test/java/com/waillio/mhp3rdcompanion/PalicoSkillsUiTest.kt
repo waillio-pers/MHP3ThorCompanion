@@ -1,6 +1,8 @@
 package com.waillio.mhp3rdcompanion
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -9,6 +11,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w360dp-h800dp-port-xhdpi")
 class PalicoSkillsUiTest : MainActivityUiTestBase() {
+    @Test fun skillTabsAndCategoryControlsUseTheSameHeight() {
+        rule.onNodeWithTag("nav-search").performClick()
+        rule.onNodeWithTag("field-guide-category-strip").performScrollToNode(hasTestTag("field-filter-skill"))
+        rule.onNodeWithTag("field-filter-skill").performClick()
+        fun height(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.height
+        val tabHeight = height("hunter-skills-tab")
+        assertEquals(tabHeight, height("palico-skills-tab"), .5f)
+        assertEquals(tabHeight, height("skills-category-filter-button"), .5f)
+        val hunterCategory = rule.onNodeWithTag("skills-category-filter-button").fetchSemanticsNode()
+        assertEquals(hunterCategory.size.width.toFloat(), hunterCategory.boundsInRoot.width, .5f)
+        rule.onNodeWithTag("palico-skills-tab").performClick()
+        assertEquals(tabHeight, height("palico-category-filter-button"), .5f)
+        val palicoCategory = rule.onNodeWithTag("palico-category-filter-button").fetchSemanticsNode()
+        assertEquals(palicoCategory.size.width.toFloat(), palicoCategory.boundsInRoot.width, .5f)
+    }
+    @Test fun categoryToolbarFreezesForAlphabetAndResumesForListScroll() {
+        rule.onNodeWithTag("nav-search").performClick()
+        rule.onNodeWithTag("field-guide-category-strip").performScrollToNode(hasTestTag("field-filter-skill"))
+        rule.onNodeWithTag("field-filter-skill").performClick()
+        rule.onNodeWithTag("palico-skills-tab").performClick()
+        rule.onNodeWithTag("palico-category-filter-button").assertIsDisplayed()
+        rule.onNodeWithTag("palico-alphabet-scrubber").performTouchInput {
+            swipe(Offset(centerX, height * .12f), Offset(centerX, height * .88f), durationMillis = 900)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("palico-category-filter-button").assertIsDisplayed()
+        rule.onNodeWithTag("palico-skills-list").performTouchInput { swipeDown() }
+        rule.onNodeWithTag("palico-skills-list").performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("palico-category-filter-button").assertDoesNotExist()
+    }
     @Test fun palicoAlphabetAndCategoryDialogAreAvailable() {
         rule.onNodeWithTag("nav-search").performClick()
         rule.onNodeWithTag("field-guide-category-strip").performScrollToNode(hasTestTag("field-filter-skill"))

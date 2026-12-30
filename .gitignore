@@ -1,5 +1,7 @@
 .gradle/
 **/.gradle/
+.kotlin/
+**/.kotlin/
 build/
 **/build/
 local.properties

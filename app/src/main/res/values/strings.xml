@@ -6,6 +6,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_interface_scale">Interface scale</string>
     <string name="settings_scale_description">Adjust the size of controls and content across the app. Changes are saved automatically.</string>
+    <string name="settings_game_ui">MH3rd-like UI</string>
     <string name="settings_field_guide_swipe">Swipe between Field Guide sections</string>
     <string name="settings_oled_screen_saver">OLED screen saver</string>
     <string name="settings_oled_screen_saver_description">Shows a black screen after inactivity.</string>

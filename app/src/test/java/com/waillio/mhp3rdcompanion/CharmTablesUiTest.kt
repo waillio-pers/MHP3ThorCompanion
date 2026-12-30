@@ -527,6 +527,7 @@ class CharmResultsPaginationUiTest {
         }
         rule.onNodeWithTag("charm-search-skill1").performScrollTo().performClick()
         rule.onNodeWithTag("charm-search-skill1-picker-option-attack").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("charm-search-count").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("charm-search-count").performScrollTo().assertTextContains("75 results · showing first 30")
         rule.onNodeWithTag("screen-charm-tables").performScrollToNode(hasTestTag("charm-view-all"))
         rule.onNodeWithTag("charm-view-all").performClick()

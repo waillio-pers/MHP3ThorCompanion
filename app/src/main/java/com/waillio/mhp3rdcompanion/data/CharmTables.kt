@@ -219,6 +219,7 @@ internal class CharmTableIndex(
     states: List<CharmState>
 ) {
     val states: List<CharmState> = states.toList()
+    private val allStateIndices = IntArray(this.states.size) { it }
     private val skillIndexById = skillTreeIds.withIndex().associate { it.value to it.index }
     private val bySkill1: Map<Int, IntArray> = this.states.indices
         .groupBy { this.states[it].skill1Index }
@@ -263,7 +264,8 @@ internal class CharmTableIndex(
         requireNotNull(classAt(state.classIndex))
     }.eachCount()
 
-    fun search(criteria: CharmSearchCriteria, currentTable: Int?): List<CharmResultGroup> {
+    fun search(criteria: CharmSearchCriteria, currentTable: Int?, checkCancelled: () -> Unit = {}): List<CharmResultGroup> {
+        checkCancelled()
         if (!criteria.hasFilters) return emptyList()
         val effectiveTable = when (criteria.tableMode) {
             CharmTableMode.ANY -> null
@@ -280,9 +282,11 @@ internal class CharmTableIndex(
             skill2Index?.let { bySkill2[it]?.let(::add) ?: return emptyList() }
             effectiveTable?.let { byTable[it]?.let(::add) ?: return emptyList() }
         }
-        val candidates = buckets.minByOrNull { it.size } ?: states.indices.toList().toIntArray()
+        val candidates = buckets.minByOrNull { it.size } ?: allStateIndices
         val counts = LinkedHashMap<CharmSignature, IntArray>()
-        for (index in candidates) {
+        for (position in candidates.indices) {
+            if (position and 255 == 0) checkCancelled()
+            val index = candidates[position]
             val state = states[index]
             if (effectiveTable != null && state.table != effectiveTable) continue
             if (criteria.talismanClass != null && state.classIndex != criteria.talismanClass.assetIndex) continue
@@ -294,7 +298,8 @@ internal class CharmTableIndex(
             val perTable = counts.getOrPut(state.signature()) { IntArray(13) }
             perTable[state.table]++
         }
-        return counts.entries.map { (signature, perTable) ->
+        return counts.entries.mapIndexed { position, (signature, perTable) ->
+            if (position and 255 == 0) checkCancelled()
             CharmResultGroup(signature, (1..12).mapNotNull { table ->
                 perTable[table].takeIf { it > 0 }?.let { table to it }
             }.toMap())
@@ -305,6 +310,13 @@ internal class CharmTableIndex(
                 .thenBy { skillTreeId(it.signature.skill2Index).orEmpty() }
                 .thenByDescending { it.signature.skill2Points }
                 .thenBy { it.signature.slots }
+                .let { comparator ->
+                    var comparisons = 0
+                    Comparator { a, b ->
+                        if (comparisons++ and 255 == 0) checkCancelled()
+                        comparator.compare(a, b)
+                    }
+                }
         )
     }
 

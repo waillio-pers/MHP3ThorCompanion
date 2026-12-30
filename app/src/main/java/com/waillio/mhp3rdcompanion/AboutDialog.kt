@@ -252,13 +252,12 @@ internal fun AboutDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        ParchmentSurface(
             modifier = Modifier.fillMaxWidth(if (compactPortrait) .99f else .94f)
                 .fillMaxHeight(if (compactPortrait) .97f else .9f)
                 .widthIn(max = if (compactPortrait) 780.dp else 680.dp)
                 .testTag("about-dialog"),
             shape = CutCornerShape(topEnd = 20.dp),
-            color = AppColors.Parchment,
             contentColor = AppColors.Ink,
             border = BorderStroke(2.dp, AppColors.Gold.copy(alpha = .8f)),
             shadowElevation = 12.dp

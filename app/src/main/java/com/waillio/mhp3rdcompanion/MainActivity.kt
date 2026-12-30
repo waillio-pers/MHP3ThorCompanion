@@ -33,6 +33,16 @@ class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
     private lateinit var screenSaverController: InactivityScreenSaverController
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) MonsterHeaderCache.clear()
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        MonsterHeaderCache.clear()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = getSharedPreferences(UI_SETTINGS_PREFS, MODE_PRIVATE)
@@ -54,6 +64,10 @@ class MainActivity : ComponentActivity() {
                         .getInt(UI_SCALE_STEP_KEY, UI_SCALE_DEFAULT_STEP)
                         .coerceIn(UI_SCALE_MIN_STEP, UI_SCALE_MAX_STEP)
                 )
+            }
+            val gameUi = remember { mutableStateOf(preferences.getBoolean(GAME_UI_KEY, false)) }
+            val palette = remember {
+                mutableStateOf(GamePalette.restore(preferences.getString(GAME_PALETTE_KEY, null)))
             }
             val fieldGuideSwipeEnabled = remember {
                 androidx.compose.runtime.mutableStateOf(
@@ -80,7 +94,17 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalUserActivityReporter provides screenSaverController::onUserActivity) {
                 CompositionLocalProvider(
                     LocalDensity provides presentationDensity,
-                    LocalUnscaledDensity provides platformDensity
+                    LocalUnscaledDensity provides platformDensity,
+                    LocalGameUi provides gameUi.value,
+                    LocalGamePalette provides palette.value,
+                    LocalSetGamePalette provides { choice: GamePalette ->
+                        palette.value = choice
+                        preferences.edit { putString(GAME_PALETTE_KEY, choice.name) }
+                    },
+                    LocalSetGameUi provides { enabled: Boolean ->
+                        gameUi.value = enabled
+                        preferences.edit { putBoolean(GAME_UI_KEY, enabled) }
+                    }
                 ) {
                     AdaptiveLayoutRoot {
                         CompanionTheme {
@@ -180,6 +204,8 @@ class MainActivity : ComponentActivity() {
 }
 
 internal const val UI_SETTINGS_PREFS = "ui_settings"
+internal const val GAME_UI_KEY = "mh3rd_like_ui"
+internal const val GAME_PALETTE_KEY = "mh3rd_palette"
 internal const val UI_SCALE_STEP_KEY = "interface_scale_step"
 internal const val FIELD_GUIDE_SECTION_SWIPE_KEY = "field_guide_section_swipe"
 internal const val UI_SCALE_MIN_STEP = 0

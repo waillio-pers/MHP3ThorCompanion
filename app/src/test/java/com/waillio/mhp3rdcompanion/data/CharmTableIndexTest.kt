@@ -6,6 +6,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CharmTableIndexTest {
+    @Test
+    fun cancellableSearchPreservesResultsAndStopsWhenCancelled() {
+        val index = index()
+        val criteria = CharmSearchCriteria(slots = 1)
+        var checks = 0
+        val result = index.search(criteria, null) { checks++ }
+        assertEquals(index.search(criteria, null), result)
+        assertTrue(checks > 0)
+        var cancellationChecks = 0
+        val cancelled = runCatching {
+            index.search(criteria, null) {
+                if (++cancellationChecks == 2) throw java.util.concurrent.CancellationException("cancelled")
+            }
+        }.exceptionOrNull()
+        assertTrue(cancelled is java.util.concurrent.CancellationException)
+        assertEquals(2, cancellationChecks)
+    }
     private val attack = "attack"
     private val expert = "expert"
     private val guard = "guard"
